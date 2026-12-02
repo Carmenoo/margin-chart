@@ -335,7 +335,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     body { background-color: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; margin: 0; padding: 16px; }
     .tip { font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
     #chart { width: 100%; }
-    #ttl, #top { display: none; }
+    #ttl, #top, #sheet { display: none; }
     @media (max-width: 700px) {
       body { padding: 8px; }
       .tip { display: none; }
@@ -346,7 +346,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     border-radius: 8px; padding: 10px 6px; font-size: 13px; }
       #info { font-size: 12px; line-height: 1.4; color: #cbd5e1; background: #1e293b;
               border: 1px solid #334155; border-radius: 8px; padding: 8px;
-              max-height: 28vh; overflow-y: auto; }
+              max-height: 20vh; overflow-y: auto; }
+      #sheet.open { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+                    background: #1e293b; color: #f1f5f9; border-top: 3px solid #38bdf8;
+                    border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,0.5);
+                    padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+                    max-height: 58vh; overflow-y: auto; font-size: 16px; line-height: 1.55; }
+      #sheetClose { float: right; margin: -4px -4px 8px 12px; background: #334155; color: #f8fafc;
+                    border: 0; border-radius: 50%; width: 36px; height: 36px; font-size: 18px; }
+      #sheetBody i { color: #cbd5e1; display: block; margin-top: 8px; }
     }
   </style>
 </head>
@@ -361,13 +369,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
   <div class="tip">Tip: Hover over any marker for layman explanations &amp; actionable steps. Click the <b>OPT</b> items in the legend to toggle the 4 optional signals on/off. Drag to zoom; double-click to reset.</div>
   <div id="chart"></div>
+  <div id="sheet"><button id="sheetClose" aria-label="Close">&#10005;</button><div id="sheetBody"></div></div>
   <script>
     const baseTraces = __TRACES__;
     const baseLayout = __LAYOUT__;
     const chartDiv = document.getElementById('chart');
     const info = document.getElementById('info');
     const modeBtn = document.getElementById('modeBtn');
-    const DEFAULT_INFO = 'Tap a marker or the line to see details here. Tap the legend (below the chart) to show or hide signals.';
+    const DEFAULT_INFO = 'Tap a red/green/blue marker for the full explanation. Tap the line for price and date. Legend is below the chart.';
     let isMobile = null;
     let panMode = false;
 
@@ -382,36 +391,49 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function mobileLayout() {
       const l = JSON.parse(JSON.stringify(baseLayout));
       l.title = { text: '' };
-      l.height = 1000;
+      l.height = 1050;
       l.margin = { l: 44, r: 10, t: 24, b: 230 };
       l.font = { color: '#cbd5e1', size: 10 };
       l.dragmode = panMode ? 'pan' : false;
       l.hoverdistance = 40;
       l.legend = { orientation: 'h', x: 0, y: -0.09, yanchor: 'top', font: { size: 10 } };
-      l.yaxis.domain = [0.52, 0.96];
-      l.yaxis2.domain = [0.27, 0.45];
-      l.yaxis3.domain = [0.04, 0.20];
+      l.yaxis.domain = [0.53, 0.96];
+      l.yaxis2.domain = [0.29, 0.44];
+      l.yaxis3.domain = [0.06, 0.20];
       delete l.yaxis.title; delete l.yaxis2.title; delete l.yaxis3.title;
-      l.xaxis.showticklabels = false;
-      l.xaxis2.showticklabels = false;
+      ['xaxis', 'xaxis2', 'xaxis3'].forEach(function (k) {
+        l[k].showticklabels = true;
+        l[k].nticks = 5;
+        l[k].tickfont = { size: 10 };
+      });
       function label(text, y) {
         return { text: text, xref: 'paper', yref: 'paper', x: 0, y: y, xanchor: 'left', yanchor: 'bottom',
                  showarrow: false, font: { size: 11, color: '#f8fafc' } };
       }
       l.annotations = [
         label('Index close (log scale)', 0.965),
-        label('Margin debt YoY (%)', 0.455),
+        label('Margin debt YoY (%)', 0.445),
         label('Daily volume Z-score', 0.205)
       ];
       return l;
     }
 
+    const sheet = document.getElementById('sheet');
+    const sheetBody = document.getElementById('sheetBody');
+    function closeSheet() { sheet.classList.remove('open'); }
+    document.getElementById('sheetClose').onclick = closeSheet;
+
     function onClick(ev) {
       if (!isMobile || !ev.points || !ev.points.length) return;
       const p = ev.points[0];
       if (p.text) {
-        info.innerHTML = p.text;
+        sheetBody.innerHTML = p.text;
+        const c = p.fullData && p.fullData.marker && p.fullData.marker.color;
+        sheet.style.borderTopColor = (typeof c === 'string') ? c : '#38bdf8';
+        sheet.classList.add('open');
+        sheet.scrollTop = 0;
       } else {
+        closeSheet();
         const y = (p.y === null || p.y === undefined) ? 'n/a' : Number(p.y).toFixed(2);
         info.textContent = p.data.name + ' | ' + p.x + ' | ' + y;
       }
@@ -432,6 +454,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         chartDiv.on('plotly_click', onClick);
       }
       info.textContent = DEFAULT_INFO;
+      closeSheet();
     }
 
     modeBtn.onclick = function () {
