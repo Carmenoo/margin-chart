@@ -321,6 +321,139 @@ def _to_json_list(series: pd.Series, decimals: int = 2) -> list:
     return [None if pd.isna(v) or not np.isfinite(v) else float(v) for v in s]
 
 
+# ------------------------------------------------------------------------------
+# HTML template (desktop layout + automatic phone layout)
+# ------------------------------------------------------------------------------
+HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>__TITLE__</title>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <style>
+    body { background-color: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; margin: 0; padding: 16px; }
+    .tip { font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
+    #chart { width: 100%; }
+    #ttl, #top { display: none; }
+    @media (max-width: 700px) {
+      body { padding: 8px; }
+      .tip { display: none; }
+      #ttl { display: block; font-size: 16px; margin: 4px 2px 8px; }
+      #top { display: block; position: sticky; top: 0; z-index: 10; background: #0f172a; padding-bottom: 6px; }
+      #bar { display: flex; gap: 8px; margin-bottom: 6px; }
+      #bar button { flex: 1; background: #1e293b; color: #f8fafc; border: 1px solid #475569;
+                    border-radius: 8px; padding: 10px 6px; font-size: 13px; }
+      #info { font-size: 12px; line-height: 1.4; color: #cbd5e1; background: #1e293b;
+              border: 1px solid #334155; border-radius: 8px; padding: 8px;
+              max-height: 28vh; overflow-y: auto; }
+    }
+  </style>
+</head>
+<body>
+  <h1 id="ttl">__TITLE__</h1>
+  <div id="top">
+    <div id="bar">
+      <button id="modeBtn"></button>
+      <button id="resetBtn">Reset zoom</button>
+    </div>
+    <div id="info"></div>
+  </div>
+  <div class="tip">Tip: Hover over any marker for layman explanations &amp; actionable steps. Click the <b>OPT</b> items in the legend to toggle the 4 optional signals on/off. Drag to zoom; double-click to reset.</div>
+  <div id="chart"></div>
+  <script>
+    const baseTraces = __TRACES__;
+    const baseLayout = __LAYOUT__;
+    const chartDiv = document.getElementById('chart');
+    const info = document.getElementById('info');
+    const modeBtn = document.getElementById('modeBtn');
+    const DEFAULT_INFO = 'Tap a marker or the line to see details here. Tap the legend (below the chart) to show or hide signals.';
+    let isMobile = null;
+    let panMode = false;
+
+    function updateButton() {
+      modeBtn.textContent = panMode ? 'Mode: Pan/Zoom (tap for Scroll)' : 'Mode: Scroll (tap for Pan/Zoom)';
+    }
+
+    function mobileTraces() {
+      return baseTraces.map(function (t) { return Object.assign({}, t, { hoverinfo: 'none' }); });
+    }
+
+    function mobileLayout() {
+      const l = JSON.parse(JSON.stringify(baseLayout));
+      l.title = { text: '' };
+      l.height = 1000;
+      l.margin = { l: 44, r: 10, t: 24, b: 230 };
+      l.font = { color: '#cbd5e1', size: 10 };
+      l.dragmode = panMode ? 'pan' : false;
+      l.hoverdistance = 40;
+      l.legend = { orientation: 'h', x: 0, y: -0.09, yanchor: 'top', font: { size: 10 } };
+      l.yaxis.domain = [0.52, 0.96];
+      l.yaxis2.domain = [0.27, 0.45];
+      l.yaxis3.domain = [0.04, 0.20];
+      delete l.yaxis.title; delete l.yaxis2.title; delete l.yaxis3.title;
+      l.xaxis.showticklabels = false;
+      l.xaxis2.showticklabels = false;
+      function label(text, y) {
+        return { text: text, xref: 'paper', yref: 'paper', x: 0, y: y, xanchor: 'left', yanchor: 'bottom',
+                 showarrow: false, font: { size: 11, color: '#f8fafc' } };
+      }
+      l.annotations = [
+        label('Index close (log scale)', 0.965),
+        label('Margin debt YoY (%)', 0.455),
+        label('Daily volume Z-score', 0.205)
+      ];
+      return l;
+    }
+
+    function onClick(ev) {
+      if (!isMobile || !ev.points || !ev.points.length) return;
+      const p = ev.points[0];
+      if (p.text) {
+        info.innerHTML = p.text;
+      } else {
+        const y = (p.y === null || p.y === undefined) ? 'n/a' : Number(p.y).toFixed(2);
+        info.textContent = p.data.name + ' | ' + p.x + ' | ' + y;
+      }
+    }
+
+    function render() {
+      const mobile = window.matchMedia('(max-width: 700px)').matches;
+      if (mobile === isMobile) return;
+      isMobile = mobile;
+      const t = mobile ? mobileTraces() : baseTraces;
+      const l = mobile ? mobileLayout() : baseLayout;
+      const cfg = { responsive: true, displaylogo: false };
+      if (mobile) cfg.displayModeBar = false;
+      if (chartDiv.data) {
+        Plotly.react(chartDiv, t, l, cfg);
+      } else {
+        Plotly.newPlot(chartDiv, t, l, cfg);
+        chartDiv.on('plotly_click', onClick);
+      }
+      info.textContent = DEFAULT_INFO;
+    }
+
+    modeBtn.onclick = function () {
+      panMode = !panMode;
+      Plotly.relayout(chartDiv, { dragmode: panMode ? 'pan' : false });
+      updateButton();
+    };
+    document.getElementById('resetBtn').onclick = function () {
+      Plotly.relayout(chartDiv, {
+        'xaxis.autorange': true, 'yaxis.autorange': true,
+        'yaxis2.autorange': true, 'yaxis3.autorange': true
+      });
+    };
+
+    updateButton();
+    window.addEventListener('resize', render);
+    render();
+  </script>
+</body>
+</html>"""
+
+
 def build_plotly_html(df_d, m_valid, signals, output_html, title, start_date=None):
     """Generate a self-contained interactive 3-panel Plotly.js HTML chart."""
     d_sub = df_d if start_date is None else df_d[df_d["date"] >= start_date].copy()
@@ -554,27 +687,12 @@ def build_plotly_html(df_d, m_valid, signals, output_html, title, start_date=Non
         ],
     }
 
-    html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>{title}</title>
-  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
-  <style>
-    body {{ background-color: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; margin: 0; padding: 16px; }}
-    .tip {{ font-size: 13px; color: #94a3b8; margin-bottom: 10px; }}
-  </style>
-</head>
-<body>
-  <div class="tip">Tip: Hover over any marker for layman explanations & actionable steps. Click the <b>OPT</b> items in the legend to toggle the 4 optional signals on/off. Drag to zoom; double-click to reset.</div>
-  <div id="chart"></div>
-  <script>
-    const traces = {json.dumps(traces)};
-    const layout = {json.dumps(layout)};
-    Plotly.newPlot('chart', traces, layout, {{responsive: true}});
-  </script>
-</body>
-</html>"""
+    html = (
+        HTML_TEMPLATE
+        .replace("__TITLE__", title)
+        .replace("__TRACES__", json.dumps(traces))
+        .replace("__LAYOUT__", json.dumps(layout))
+    )
 
     with open(output_html, "w", encoding="utf-8") as f:
         f.write(html)
