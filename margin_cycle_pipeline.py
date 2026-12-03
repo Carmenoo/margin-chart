@@ -384,17 +384,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       modeBtn.textContent = panMode ? 'Mode: Pan/Zoom (tap for Scroll)' : 'Mode: Scroll (tap for Pan/Zoom)';
     }
 
-    function desktopLayout() {
-      // Fill the browser window: window height minus the tip line and page padding
-      const tip = document.querySelector('.tip');
-      const used = (tip ? tip.offsetHeight + 10 : 0) + 34;
-      const h = Math.max(560, Math.round(window.innerHeight - used));
-      const l = Object.assign({}, baseLayout, { height: h });
-      // keep the legend a constant distance above the chart (default margins: top 100, bottom 80)
-      l.legend = Object.assign({}, baseLayout.legend, { y: 1 + 50 / (h - 180) });
-      return l;
-    }
-
     function mobileTraces() {
       return baseTraces.map(function (t) { return Object.assign({}, t, { hoverinfo: 'none' }); });
     }
@@ -455,7 +444,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (mobile === isMobile) return;
       isMobile = mobile;
       const t = mobile ? mobileTraces() : baseTraces;
-      const l = mobile ? mobileLayout() : desktopLayout();
+      const l = mobile ? mobileLayout() : baseLayout;
       const cfg = { responsive: true, displaylogo: false };
       if (mobile) cfg.displayModeBar = false;
       if (chartDiv.data) {
@@ -481,14 +470,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     };
 
     updateButton();
-    window.addEventListener('resize', function () {
-      const before = isMobile;
-      render();
-      if (before === false && isMobile === false) {
-        const l = desktopLayout();
-        Plotly.relayout(chartDiv, { height: l.height, 'legend.y': l.legend.y });
-      }
-    });
+    window.addEventListener('resize', render);
     render();
   </script>
 </body>
