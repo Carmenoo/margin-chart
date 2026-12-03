@@ -439,12 +439,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     }
 
+    function fitHeight() {
+      const tip = document.querySelector('.tip');
+      const used = (tip ? tip.offsetHeight + 10 : 0) + 34;
+      return Math.max(560, Math.round(window.innerHeight - used));
+    }
+
     function render() {
       const mobile = window.matchMedia('(max-width: 700px)').matches;
       if (mobile === isMobile) return;
       isMobile = mobile;
       const t = mobile ? mobileTraces() : baseTraces;
-      const l = mobile ? mobileLayout() : baseLayout;
+      const h = fitHeight();
+      const l = mobile ? mobileLayout() : Object.assign({}, baseLayout, {
+        height: h,
+        legend: Object.assign({}, baseLayout.legend, { y: 1 + 50 / (h - 180) })
+      });
       const cfg = { responsive: true, displaylogo: false };
       if (mobile) cfg.displayModeBar = false;
       if (chartDiv.data) {
@@ -470,7 +480,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     };
 
     updateButton();
-    window.addEventListener('resize', render);
+    window.addEventListener('resize', function () {
+      const before = isMobile;
+      render();
+      if (before === false && isMobile === false) {
+        const h = fitHeight();
+        Plotly.relayout(chartDiv, { height: h, 'legend.y': 1 + 50 / (h - 180) });
+      }
+    });
     render();
   </script>
 </body>
