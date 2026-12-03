@@ -25,6 +25,9 @@ jobs:
       - name: Run script (retry once if Yahoo fails)
         run: python margin_cycle_pipeline.py || (sleep 60 && python margin_cycle_pipeline.py)
 
+      - name: Add mobile pinch zoom
+        run: python add_mobile_zoom.py
+
       - name: Save results
         run: |
           git config user.name "github-actions"
