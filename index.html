@@ -1,17 +1,205 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Margin Cycle Charts</title>
+<meta name="theme-color" content="#0b1220">
+<title>Market Margin &amp; Leverage Cycle</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 <style>
-body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;padding:24px}
-a{color:#38bdf8;font-size:20px;display:block;margin:16px 0}
+  :root {
+    --bg: #0b1220;
+    --bg2: #0f172a;
+    --card: #131c31;
+    --card-hover: #18243e;
+    --line: #243049;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --blue: #38bdf8;
+    --red: #ef4444;
+    --green: #22c55e;
+    --cyan: #06b6d4;
+    --up: #22c55e;
+    --down: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    background:
+      radial-gradient(900px 420px at 15% -10%, rgba(56,189,248,.16), transparent 60%),
+      radial-gradient(700px 380px at 95% 0%, rgba(168,85,247,.12), transparent 60%),
+      var(--bg);
+    padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 36px 20px 48px; }
+
+  /* Hero */
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--blue); background: rgba(56,189,248,.1);
+    border: 1px solid rgba(56,189,248,.25); border-radius: 999px; padding: 5px 12px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+         box-shadow: 0 0 0 0 rgba(34,197,94,.6); animation: pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+  h1 { font-size: clamp(28px, 6vw, 44px); line-height: 1.12; margin: 16px 0 10px; letter-spacing: -.02em; }
+  h1 span { background: linear-gradient(90deg, var(--blue), #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--muted); font-size: clamp(15px, 2.6vw, 17px); max-width: 640px; margin: 0; }
+
+  /* Status strip */
+  .status {
+    display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center;
+    margin: 26px 0 8px; padding: 14px 18px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  }
+  .stat small { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .stat b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .chg.up { color: var(--up); } .chg.down { color: var(--down); }
+  .status .sep { width: 1px; align-self: stretch; background: var(--line); }
+  #status-loading { color: var(--muted); font-size: 14px; }
+
+  /* Cards */
+  h2 { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 34px 0 12px; font-weight: 600; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card {
+    position: relative; display: flex; flex-direction: column; gap: 8px;
+    padding: 20px; text-decoration: none; color: inherit;
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    transition: transform .15s ease, border-color .15s ease, background .15s ease;
+  }
+  .card:hover, .card:focus-visible { transform: translateY(-2px); background: var(--card-hover); border-color: var(--blue); outline: none; }
+  .card:active { transform: scale(.99); }
+  .card .icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: rgba(56,189,248,.12); }
+  .card .icon svg { width: 24px; height: 24px; stroke: var(--blue); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .card h3 { margin: 6px 0 0; font-size: 19px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .card .go { margin-top: auto; padding-top: 10px; color: var(--blue); font-weight: 600; font-size: 15px; }
+  .badge { position: absolute; top: 16px; right: 16px; font-size: 11px; font-weight: 600; color: #052e1b;
+           background: var(--green); border-radius: 999px; padding: 3px 9px; }
+
+  /* Legend */
+  .legend { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 18px; }
+  .row { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row svg { flex: none; width: 26px; height: 26px; margin-top: 2px; }
+  .row b { display: block; font-size: 15.5px; }
+  .row span { color: var(--muted); font-size: 14px; }
+
+  .tips { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .tip { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; font-size: 14px; color: var(--muted); }
+  .tip b { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+
+  footer { margin-top: 34px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 16px; }
+  footer p { margin: 4px 0; }
+
+  @media (max-width: 640px) {
+    .wrap { padding: 26px 16px 40px; }
+    .cards, .tips { grid-template-columns: 1fr; }
+    .status { gap: 12px 18px; }
+    .status .sep { display: none; }
+    .card { padding: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } .card { transition: none; } }
 </style>
 </head>
 <body>
-<h1>Market Margin &amp; Leverage Cycle</h1>
-<a href="margin_cycles_2025_2026_zoom.html">Zoomed view (2025-2026)</a>
-<a href="margin_cycles_1997_2026.html">Full history (1997-2026)</a>
+<main class="wrap">
+
+  <span class="eyebrow"><span class="dot"></span> Updated every weekday</span>
+  <h1>Market <span>Margin &amp; Leverage</span> Cycle</h1>
+  <p class="sub">S&amp;P 500 price against FINRA margin debt, with markers for leverage peaks and washout bottoms.</p>
+
+  <div class="status" id="status">
+    <span id="status-loading">Loading latest data…</span>
+  </div>
+
+  <h2>Open a chart</h2>
+  <div class="cards">
+    <a class="card" href="margin_cycles_2025_2026_zoom.html">
+      <span class="badge">Best on phone</span>
+      <div class="icon">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg>
+      </div>
+      <h3>Zoomed view</h3>
+      <p>2025 to now. Easier to read recent moves and the latest signals.</p>
+      <div class="go">Open chart &rarr;</div>
+    </a>
+    <a class="card" href="margin_cycles_1997_2026.html">
+      <div class="icon">
+        <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
+      </div>
+      <h3>Full history</h3>
+      <p>1997 to now. See every major peak and bottom across the cycles.</p>
+      <div class="go">Open chart &rarr;</div>
+    </a>
+  </div>
+
+  <h2>How to read the markers</h2>
+  <div class="legend">
+    <div class="row">
+      <svg viewBox="0 0 24 24"><path d="M3 5h18L12 20z" fill="#ef4444" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      <div><b>Confirmed debt peak</b><span>Margin debt has topped out. A warning that leverage may be unwinding.</span></div>
+    </div>
+    <div class="row">
+      <svg viewBox="0 0 24 24"><path d="M3 19h18L12 4z" fill="#22c55e" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      <div><b>Macro capitulation bottom</b><span>Heavy forced selling and a big drop in margin debt. Often marks a major low.</span></div>
+    </div>
+    <div class="row">
+      <svg viewBox="0 0 24 24"><path d="M12 2l9 10-9 10-9-10z" fill="#06b6d4" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      <div><b>Daily tactical V-bottom</b><span>A sharp, high-volume sell-off day followed by a quick rebound. A short-term signal.</span></div>
+    </div>
+  </div>
+
+  <h2>Using the charts</h2>
+  <div class="tips">
+    <div class="tip"><b>On your phone</b>Tap a marker to read the full explanation. Switch to Pan/Zoom mode to drag and pinch, and turn on the optional signals from the legend.</div>
+    <div class="tip"><b>On a computer</b>Hover over a marker for the explanation. Drag to zoom, double-click to reset, and click the OPT items in the legend to toggle extra signals.</div>
+  </div>
+
+  <footer>
+    <p>Data: S&amp;P 500 (^GSPC) from Yahoo Finance and monthly margin statistics from FINRA. Refreshed automatically every weekday morning (Malaysia time).</p>
+    <p>For information only. Not financial advice.</p>
+  </footer>
+</main>
+
+<script>
+  // Reads the latest rows of margin_clean_daily.csv (made by your script) to show the newest data.
+  (function () {
+    var box = document.getElementById('status');
+    function hide() { box.style.display = 'none'; }
+    fetch('margin_clean_daily.csv', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('no csv'); return r.text(); })
+      .then(function (txt) {
+        var lines = txt.trim().split(/\r?\n/);
+        if (lines.length < 3) throw new Error('short');
+        var head = lines[0].split(',');
+        var iDate = head.indexOf('date'), iClose = head.indexOf('close');
+        if (iDate < 0 || iClose < 0) throw new Error('cols');
+        var last = lines[lines.length - 1].split(',');
+        var prev = lines[lines.length - 2].split(',');
+        var c = parseFloat(last[iClose]), p = parseFloat(prev[iClose]);
+        if (isNaN(c) || isNaN(p)) throw new Error('nan');
+        var pct = (c - p) / p * 100;
+        var up = pct >= 0;
+        var d = new Date(last[iDate] + 'T00:00:00');
+        var dateStr = isNaN(d) ? last[iDate]
+          : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        box.innerHTML =
+          '<div class="stat"><small>Data as of</small><b>' + dateStr + '</b></div>' +
+          '<div class="sep"></div>' +
+          '<div class="stat"><small>S&amp;P 500 close</small><b>' +
+            c.toLocaleString('en-US', { maximumFractionDigits: 2 }) + '</b></div>' +
+          '<div class="stat"><small>Day change</small><b class="chg ' + (up ? 'up' : 'down') + '">' +
+            (up ? '&#9650; +' : '&#9660; ') + pct.toFixed(2) + '%</b></div>';
+      })
+      .catch(hide);
+  })();
+</script>
 </body>
 </html>
